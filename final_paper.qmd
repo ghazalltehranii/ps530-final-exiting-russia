@@ -379,7 +379,7 @@ If I conducted this study today, I would make three changes. First, I would meas
 # Code appendix {.unnumbered}
 Following @bowersvoors2016future, every number, table and figure in this paper is produced by the code below from the authors' public data, so rendering `final_paper.qmd` reproduces the whole paper in one step.
 
-GitHub repository: <https://github.com/YOUR-USERNAME/YOUR-REPO>
+GitHub repository: <https://github.com/ghazalltehranii/ps530-final-exiting-russia>
 
 ```{r}
 #| label: appendix
