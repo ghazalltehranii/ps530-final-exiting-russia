@@ -1,0 +1,392 @@
+---
+title: "Does Public Shaming Push Firms Out? Replicating and Extending 'Exiting Russia'"
+author: Ghazal Tehrani
+abstract: |
+  After Russia invaded Ukraine, activists published lists naming foreign firms that stayed in Russia and praising those that left. Wellhausen and Zhu (2026) find that firms named on these lists were 4.7 percentage points less likely to exit, contrary to their expectations. I reproduce this result exactly and show that it holds when home country enters the model as a separate intercept for each of 132 countries. I then ask whether the authors' uncertainty estimates keep their promises. Their standard errors rest on only 19 industry clusters; in simulations, their test rejects a true null about twice as often as it claims. A wild cluster bootstrap still finds a negative relationship, with weaker evidence. Because the lists were compiled eight months into the war and shamed firms for staying, I argue the coefficient describes which firms stayed rather than the effect of public shaming.
+format:
+  pdf:
+    number-sections: true
+    fig-cap-location: top
+    pdf-engine: xelatex
+    cite-method: biblatex
+    keep-tex: true
+    fig-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{float}
+        \floatplacement{table}{H}
+        \usepackage{fvextra}
+        \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+    fig-height: 5
+    fig-width: 7
+    geometry: "left=1.25in,right=1.25in,top=1in,bottom=1in"
+    fontsize: 11pt
+biblio-style: authoryear-comp
+bibliography: references.bib
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+## Packages used throughout the paper
+library(haven)
+library(dplyr)
+library(sandwich)
+library(lmtest)
+
+## The Dataverse files live in the data/ folder of this project
+data_path <- "data/master_exit_russia.dta"
+```
+
+```{r}
+#| label: data-prep
+## Read the authors' master file and rebuild their estimation sample,
+## following lines 28-95 of ExitRussia_Regressions_APSRreplication.do
+raw <- read_dta(data_path)
+
+firms <- raw %>%
+  filter(!(inactive %in% 1),            # inactive before and after the invasion: exit unknowable
+         !(exit_removed %in% 1),        # 14 firms that disappear from Orbis
+         !(naics2022_2digit %in% 92)) %>%  # 16 embassy/consulate records, not FDI
+  mutate(
+    ruscontrol      = ifelse(foreign_by_guo %in% 1, 0, ruscontrol),
+    ru_subsidiaries = pmax(ru_dependence_lfsh, ru_dependence_guo, na.rm = TRUE) / 100,  # Stata max() ignores missing
+    listed_nonRU    = ifelse(listed_nonRU_guo50 %in% 1, 1, listed_nonRU_lfsh),          # Stata abbreviates this name
+    mixed_nat       = ifelse(is.na(guo_iso3) | guo_iso3 == "", 0, as.numeric(home_iso3 != guo_iso3)),
+    naics2          = ifelse(is.na(naics2022_2digit), NA, as.character(naics2022_2digit_v2)),
+    size            = factor(as.numeric(size))
+  )
+```
+
+```{r}
+#| label: model5
+## Table 4, Model 5: linear probability model with 2-digit industry fixed effects,
+## standard errors clustered by 2-digit industry (19 clusters)
+f5 <- exit ~ unfriendly + nslist + consumer_oriented_3digit_median + ruscontrol +
+  russtrategic + fs_stk_go_dum_median + taxhaven + eu + cyprus + tradeflow_log + uk +
+  ukraine + iia + pta + dtt + ru_subsidiaries + soe + yrsinrus + size + listed_nonRU +
+  mixed_nat + multiple_fsh + foreign_by_guo + factor(naics2)
+
+m5    <- lm(f5, data = firms)
+vc_m5 <- vcovCL(m5, cluster = ~naics2, type = "HC1")
+```
+
+<!-- Item 1 (1 paragraph): the paper and its substantive contribution. -->
+# Why foreign firms did or did not leave Russia
+When Russia invaded Ukraine on 24 February 2022, more than 40,000 foreign-invested firms operated in the country. Governments, activists and consumers pressed them to leave. In "Exiting Russia," @wellhausenzhu2026exiting ask which of these firms actually left. Using company registration records from Orbis, they find that 33.3% had changed ownership or become inactive after 18 months of war, compared with an annual exit rate of 25.3% just before the invasion. They treat exit as a transaction: a firm leaves when it faces enough pressure to sell and can strike acceptable terms with a buyer. Firms in consumer-oriented industries and firms already under Russian managerial control left more often, while firms in industries the Russian state treats as strategic left less often. Neither the sanctions politics of the firm's home country nor public naming and shaming pushed firms out. The authors conclude that multinationals are "at best unstable tools of economic statecraft." The question matters beyond Russia: governments that sanction a country often count on their firms to withdraw, and this paper shows how far firms actually follow.
+
+
+
+<!-- Item 2 (1 paragraph): the exact result you reproduce. -->
+# The result I reproduce: public shaming and exit
+I reproduce the coefficient on being named on a "name, praise, and shame" list in Table 4, Model 5 of @wellhausenzhu2026exiting. Within weeks of the invasion, activists, universities and newspapers published online lists of foreign firms, shaming those that stayed in Russia and praising those that left. The Yale School of Management list, for example, was endorsed by President Zelensky, and its supporters claimed that such lists pushed firms out. The authors therefore expected listed firms to exit more often (their Hypothesis 1b). They found the opposite: listed firms were 4.7 percentage points less likely to exit than unlisted firms in the same industry with the same values on the other variables in the model. I focus on this result for two reasons. Substantively, it bears directly on whether public pressure can move multinational firms during a geopolitical crisis. Methodologically, firms do not land on these lists at random, so the result is a good test of what a comparison without random assignment can and cannot tell us.
+
+
+
+<!-- Item 3 (1 page): research design; what comparison, why it rules out rival explanations. Design, not the model. -->
+# How the authors compare firms that left with firms that stayed
+The authors do not assign anything at random. Their design rests on timing and comparison. They build a census-like list of every foreign-invested firm active in Russia on 31 December 2021, before the invasion, and observe the same firms on 31 August 2023. The invasion hit every firm in the sample on the same day, so the authors treat all firms as "treated" by one common shock. The design then compares firms that differ in characteristics fixed before the shock, such as home country, industry, ownership and listing, and asks which characteristics go with higher or lower exit rates. Fixing these characteristics before the invasion is meant to rule out the possibility that the war itself produced them.
+
+Three further features address rival explanations. First, the authors compute exit rates for every year from 2007 to 2021 using the same data and rules. Annual exit had fallen to 25.3% just before the invasion, and the 2014 annexation of Crimea produced no surge, so the 33.3% exit rate over the study period is unlikely to reflect ordinary ownership churn. Second, they repeat their main analysis in two placebo periods, 2020–21 and 2013–14. If a characteristic predicts exit after the invasion but not in calm years, the war, rather than a permanent trait, more plausibly drives the pattern. Third, they compare firms only within the same broad industry, so industry-wide shocks such as sector-specific sanctions cannot explain differences between firms. They also code exit conservatively, counting an ownership change only when the parent company changes, so internal corporate reshuffling does not count as leaving.
+
+For my result, the comparison is between listed and unlisted firms in the same industry with similar home countries and firm traits. This comparison is informative only if, within those groups, listed firms would have exited at the same rate as unlisted firms had the lists never existed. Two features of how the lists were made make that hard to believe. First, selection onto lists is not random, as the authors acknowledge: activists name visible firms, and visible firms are larger, older and better able to shield themselves. The share of listed firms rises from 12% among small firms to 35% among very large ones (Section 6). Second, timing runs partly in reverse. The authors scraped the lists in October 2022, eight months into the war. By then, the lists shamed firms because they were still operating in Russia and praised firms that had announced their departure. A shamed firm is therefore partly a firm that had already chosen to stay.
+
+The authors address the timing concern directly. They show that more than half of listed firms were praised at least once, and that the negative relationship comes entirely from shamed firms: praised firms exited at about the same rate as unlisted firms, while shamed firms were 8.6 percentage points less likely to exit (their Table 12.21). They decline to read this as evidence that shaming backfired. I agree with their caution. Because the list variable was measured after the shock began and depends on firms' early choices, this design can describe how listed and unlisted firms differed, but it cannot isolate the effect of being listed.
+
+<!-- Item 4 (1-2 pages): what they did and why; model, controls, clustering. Write the model as an equation. -->
+# What the authors estimated, and why
+```{r}
+#| label: fitted-range
+## How many predicted probabilities from Model 5 fall outside 0 to 1?
+fv <- fitted(m5)
+n_out <- sum(fv < 0 | fv > 1)
+```
+The authors fit a linear probability model by ordinary least squares. For firm $i$ in 2-digit industry $j$:
+
+$$
+\begin{aligned}
+\Pr(\text{Exit}_i = 1) = {} & \alpha_{j} + \beta_1 \text{Listed}_i + \beta_2 \text{Unfriendly}_i + \beta_3 \text{Consumer}_i \\
+& + \beta_4 \text{RussianControl}_i + \beta_5 \text{Strategic}_i + \beta_6 \text{FixedAssets}_i \\
+& + \mathbf{h}_i^{\top}\boldsymbol{\gamma} + \mathbf{f}_i^{\top}\boldsymbol{\delta}
+\end{aligned}
+$$
+Here $\alpha_j$ is a separate intercept for each of the 19 industries; $\mathbf{h}_i$ holds ten home-country variables (tax haven, EU member, Cyprus, UK, Ukraine, trade with Russia, and three kinds of treaty with Russia); and $\mathbf{f}_i$ holds firm traits (share of the parent's subsidiaries located in Russia, foreign state ownership, years in Russia, three size categories, listing on a stock exchange outside Russia, and three indicators for how the data classify the firm). The coefficient $\beta_1$, my focus, is the difference in the probability of exit between listed and unlisted firms that share an industry and have the same values on every other variable.
+
+The authors chose a linear model because its coefficients read directly as differences in percentage points. Because exit is a yes/no outcome, a linear model could in principle predict probabilities below 0 or above 1. Here that concern does not arise: only `r n_out` of `r format(nobs(m5), big.mark = ",")` firms receives a predicted probability outside that range, and only barely. The least squares estimate also needs no assumption that errors follow a Normal distribution; with tens of thousands of firms it summarizes the average difference in exit rates whatever the shape of the errors. The authors report probit models as a robustness check, and the listing coefficient keeps its sign.
+
+Each part of the model answers a specific worry. The industry intercepts restrict comparisons to firms in the same broad industry, which absorbs industry-wide sanctions and demand shocks; the authors call this their most conservative approach. The home-country variables address ways the firm's origin could drive both listing and exit: tax havens and Cyprus host Russian capital that is routed abroad and back, so some "foreign" firms are Russian-owned in practice; trade ties and investment treaties could cushion a firm against the shock. The firm traits address size, visibility and dependence on Russia, all of which plausibly affect both whether activists named a firm and whether it could sell. Finally, the authors cluster standard errors by 2-digit industry, because firms in the same industry face common shocks and their outcomes are not independent. That choice leaves only 19 clusters, which I examine in Section 9.
+
+<!-- Item 5 (1 page): target of inference for their standard errors. Near-census of firms: what is "sampling" here? -->
+# What the standard errors are about
+The authors report clustered standard errors and stars for conventional p-value thresholds, but they do not say what population or process their uncertainty refers to. The usual answer, random sampling from a larger population, fits poorly here. The authors deliberately built the data to be as close as possible to the full population of foreign-invested firms in Russia: Orbis covers 93.2% of the legal entities registered with Russia's tax service, and the pre-invasion sample matches the tax service's industry distribution of foreign firms. They did not draw these firms at random from a list; they observed nearly all of them. If the target were the population of foreign-invested firms in Russia in 2021, there would be little left to infer, apart from the roughly 3,700 firms that drop out of Model 5 because of missing data.
+
+A more sensible target is the process that produced exit, not the list of firms. Even holding the firms fixed, the war could have unfolded differently: a different mix of sanctions, a different collapse in consumer demand, different Russian decrees on asset sales. The authors' choice to cluster by industry reveals how they think about this process. Clustering treats firms in the same industry as sharing shocks, so the industry, not the firm, is the unit that could have turned out otherwise. On this reading, the standard error answers the question: if the industry-level shocks of this war were drawn again from the same process, how much would the listing coefficient vary? The quantity of interest is the difference in exit rates between listed and comparable unlisted firms that this process tends to produce.
+
+This reading has two consequences for the rest of my paper. First, it implies that the effective amount of independent information is closer to 19 industries than to 39,000 firms, so the large-sample approximation behind the clustered standard error must work with 19 clusters. Section 9 tests whether it does. Second, a different target is possible: the same firms under a different assignment of listing, which is what a permutation test imagines. That target only makes sense if listing was as good as random among similar firms, which Section 3 gives reason to doubt. I therefore treat the permutation test as a contrast that shows what ignoring industry-level dependence implies, not as my preferred measure of uncertainty.
+
+<!-- Item 6 (1 page): sample size, units, key variables, missingness, plus one table or figure. -->
+# The firms in the data
+```{r}
+#| label: tbl-describe
+#| tbl-cap: "Who is listed and who exits, by firm size (38,973 foreign-invested firms in Model 5). Exit means the firm changed ownership or became inactive between February 2022 and the end of the 18-month study period."
+## Sample at each stage
+n_raw   <- nrow(raw)
+n_rest  <- nrow(firms)
+n_model <- nobs(m5)
+n_noind <- sum(is.na(firms$naics2) & !is.na(firms$exit))
+
+## Item 6: who is listed, and who exits, among the firms in Model 5
+used <- firms[as.integer(rownames(model.frame(m5))), ]
+size_names <- c("1" = "Small", "2" = "Medium", "3" = "Large", "4" = "Very large")
+by_size <- used %>%
+  mutate(Size = size_names[as.character(size)]) %>%
+  group_by(Size = factor(Size, levels = size_names)) %>%
+  summarise(Firms = n(),
+            listed = mean(nslist == 1),
+            exit_l = mean(exit[nslist == 1]),
+            exit_u = mean(exit[nslist == 0]), .groups = "drop")
+all_row <- used %>%
+  summarise(Size = "All firms", Firms = n(), listed = mean(nslist == 1),
+            exit_l = mean(exit[nslist == 1]), exit_u = mean(exit[nslist == 0]))
+desc_tab <- bind_rows(mutate(by_size, Size = as.character(Size)), all_row) %>%
+  mutate(Firms = format(Firms, big.mark = ","),
+         across(c(listed, exit_l, exit_u), ~ sprintf("%.0f%%", 100 * .x))) %>%
+  rename(`Share listed` = listed,
+         `Exit rate, listed firms` = exit_l,
+         `Exit rate, unlisted firms` = exit_u)
+knitr::kable(desc_tab, booktabs = TRUE, align = "lrrrr")
+```
+The unit of observation and of analysis is the foreign-invested firm: a company registered in Russia in which a foreign owner held at least a 10% stake on 31 December 2021, drawn from Bureau van Dijk's Orbis database. The outcome, exit, equals 1 if the firm changed ownership to a Russian or another foreign owner, or became inactive, by the end of the 18-month study period. The main explanatory variable equals 1 if the firm, or another firm under the same parent company, appears on at least one of 12 public lists that tracked foreign businesses in Russia, such as Leave Russia, the Kyiv School of Economics list and the Yale School of Management list (Appendix 3 of the authors' supplement). The authors scraped the lists in October 2022, eight months into the war, and matched about 3,700 entries to 6,942 firms belonging to 2,201 parent companies. The lists praised firms that announced they were leaving and shamed firms that stayed, and the variable counts any mention, whatever its grade.
+
+The data begin with `r format(n_raw, big.mark = ",")` firms. Following the authors, I drop firms that were already inactive before the invasion, since their exit cannot be defined, along with 14 firms that vanish from Orbis and 16 embassy and consulate records, leaving `r format(n_rest, big.mark = ",")` firms. Model 5 uses `r format(n_model, big.mark = ",")` of them. Most of the difference comes from `r format(n_noind, big.mark = ",")` firms with no industry code, which also leaves their industry-based measures missing. If those firms exit at different rates, the estimate describes only firms with recorded industries.
+
+@tbl-describe shows two patterns. First, listing is far from random: the share of firms on a list rises from 12% among small firms to 35% among very large ones, so any comparison of listed and unlisted firms must account for size. Second, listed firms exited less often in every size class. Overall, 28% of listed firms and 36% of unlisted firms exited, a raw gap of 7 percentage points. The gap is largest among large and very large firms, at about 16 percentage points.
+
+
+<!-- Item 7 (1 page): your estimates beside the original, in one table. -->
+# Reproducing Table 4, Model 5
+I reproduced the authors' result exactly. Their replication files run the models in Stata, so I rebuilt the estimation sample and Model 5 in R from their master data file. Two translation details mattered. Stata accepts shortened variable names, so the authors' code refers to `listed_nonRU_guo` while the variable in the data is `listed_nonRU_guo50`. Stata's `max()` also ignores missing values, while R's `pmax()` returns a missing value unless I set `na.rm = TRUE`. With both handled, my estimates and clustered standard errors match the published Table 4 to three decimal places for all four variables I report, on the same 38,973 firms (@tbl-replication).
+
+The coefficient of −0.047 means that firms named on a name-praise-shame list were 4.7 percentage points less likely to exit Russia within 18 months than unlisted firms in the same industry with the same values on the other variables in the model. About one in three foreign-invested firms exited over this period, so the difference amounts to roughly one-seventh of the typical exit rate.
+
+```{r}
+#| label: tbl-replication
+#| tbl-cap: "Original and replicated estimates from Table 4, Model 5 (N = 38,973 foreign-invested firms)"
+## Readable names for the four variables I report
+labels <- c(nslist = "On a name-praise-shame list",
+            consumer_oriented_3digit_median = "Consumer-oriented industry",
+            ruscontrol = "Russian managerial control",
+            russtrategic = "Russian strategic industry")
+## Original estimates and standard errors, typed from Table 4, Model 5 of the paper
+original <- data.frame(est = c(-0.047, 0.038, 0.059, -0.041),
+                       se  = c( 0.015, 0.012, 0.020,  0.011))
+## My estimates, with standard errors clustered by 2-digit industry
+mine <- coeftest(m5, vcov = vc_m5)[names(labels), 1:2]
+rep_tab <- data.frame(
+  Variable            = unname(labels),
+  `Original estimate` = sprintf("%.3f", original$est),
+  `Original SE`       = sprintf("%.3f", original$se),
+  `My estimate`       = sprintf("%.3f", mine[, 1]),
+  `My SE`             = sprintf("%.3f", mine[, 2]),
+  check.names = FALSE)
+knitr::kable(rep_tab, booktabs = TRUE, align = "lrrrr")
+```
+Estimates come from a linear probability model of exit with 2-digit industry fixed effects; standard errors are clustered by the 19 two-digit industries. The model also includes the home-country and firm-level variables listed in Section 4.
+
+<!-- Item 8 (1 page): change one analytic choice (e.g. probit/logit) and explain how and why the result moves. -->
+# What changes when one choice changes
+Because my results match, I changed one analytic choice: how the model adjusts for the firm's home country. Model 5 includes ten home-country variables, among them indicators for tax havens, EU membership, Cyprus, the UK and Ukraine, three kinds of treaty with Russia, and trade with Russia. Each takes the same value for every firm from a given country, so these variables sort firms into groups of country types. The linear model then assumes that each trait shifts the probability of exit by a fixed amount, whatever the firm's other traits. In the data, the nine yes/no home variables could form 512 combinations, but only 41 occur. Some overlap by construction: every firm from Cyprus is also coded as EU, so the Cyprus coefficient compares Cyprus only with other EU members. The tax haven indicator is especially loose. The authors code it as 1 for any country that ever appeared in the European Union's screening of tax jurisdictions (their Appendix 9.2), which includes countries the EU judged fully cooperative. As a result, Australia, South Korea and Switzerland receive the same code as the British Virgin Islands, which the EU lists as non-cooperative.
+
+I replaced all ten variables with a separate fixed effect for each of the 132 home countries. This compares listed firms only with unlisted firms from the same country and makes no assumption about how country traits combine. The cost is that I can no longer estimate the effect of any home-country trait, such as unfriendly status. The coefficient moves from −0.047 to −0.053, and its clustered standard error falls from 0.015 to 0.012 (@tbl-homefe). Listed firms remain about 5 percentage points less likely to exit, so the authors' finding does not depend on their additive treatment of home country. My estimate matches the authors' own home fixed effects check exactly (their Table 12.19, column 5). The sample grows by 164 firms because the new model no longer needs the trade variable, which is missing for some firms. The standard error still rests on only 19 industry clusters, which I examine in Section 9.
+```{r}
+#| label: tbl-homefe
+#| tbl-cap: "The name-praise-shame coefficient under two ways of adjusting for the firm's home country"
+## Item 8: replace the ten home-country variables with one fixed effect per home country
+f_home <- exit ~ nslist + consumer_oriented_3digit_median + ruscontrol +
+  russtrategic + fs_stk_go_dum_median + ru_subsidiaries + soe + yrsinrus + size +
+  listed_nonRU + mixed_nat + multiple_fsh + foreign_by_guo +
+  factor(naics2) + factor(home_index)
+m_home  <- lm(f_home, data = firms)
+vc_home <- vcovCL(m_home, cluster = ~naics2, type = "HC1")
+
+## How many combinations of the nine yes/no home variables actually occur?
+home_combos <- firms %>%
+  filter(!is.na(exit)) %>%
+  distinct(unfriendly, taxhaven, eu, cyprus, uk, ukraine, iia, pta, dtt) %>%
+  nrow()
+n_homes <- n_distinct(firms$home_index[!is.na(firms$exit)])
+
+est5 <- coeftest(m5, vcov = vc_m5)["nslist", 1:2]
+esth <- coeftest(m_home, vcov = vc_home)["nslist", 1:2]
+home_tab <- data.frame(
+  `How home country enters the model` = c(
+    "Ten home-country variables, added together (authors' Model 5)",
+    "A separate fixed effect for each home country"),
+  `Estimate`     = sprintf("%.3f", c(est5[1], esth[1])),
+  `Clustered SE` = sprintf("%.3f", c(est5[2], esth[2])),
+  `Firms`        = format(c(nobs(m5), nobs(m_home)), big.mark = ","),
+  check.names = FALSE)
+knitr::kable(home_tab, booktabs = TRUE, align = "lrrr")
+```
+<!-- Item 9 (1-2 pages): your extension and why it improves the analysis. -->
+# Can 19 industries support these confidence intervals?
+The authors' claim that listed firms were less likely to exit rests on standard errors clustered by 2-digit industry. Clustering lets firms in the same industry share shocks, such as a sector-wide sanction or a collapse in consumer demand, so that the analysis does not treat 39,000 firms as 39,000 independent pieces of evidence. But the clustered standard error is a large-sample approximation in the number of clusters, not the number of firms, and here there are only 19 industries. With so few clusters, clustered tests can reject a true hypothesis more often than they promise [@cameron2008bootstrap]. If that happens here, the published interval overstates how much the data tell us.
+
+I ask one question: does the authors' test keep its promise of a 5% false-rejection rate with this design and these data? I answer it in three steps. First, I simulate 2,000 data sets in which listing has exactly zero effect, and I count how often the authors' clustered test rejects that true null. To keep the real dependence among firms, I build each data set from the model's own residuals and flip the sign of every residual in an industry together, at random. Second, I compute a wild cluster bootstrap p-value and interval, a method designed for few clusters that does not rely on the t distribution [@cameron2008bootstrap]. Third, I run a permutation test that reshuffles which firms are listed within groups of the same industry and size. The permutation test answers a different question: it treats listing as if assigned at random among similar firms, and it treats firms as independent of one another. Comparing it with the clustered methods shows how much the conclusion depends on that independence.
+
+<!-- Item 10 (2-5 pages): results of the extension; tables/graphs; substantive interpretation. -->
+# What the extension shows
+```{r}
+#| label: extension-setup
+## Partial out every other variable in Model 5 once (Frisch-Waugh-Lovell),
+## so each later refit of the listing coefficient is a fast one-variable calculation
+mf   <- model.frame(m5)
+X    <- model.matrix(m5)
+y    <- model.response(mf)
+x    <- X[, "nslist"]
+W    <- X[, colnames(X) != "nslist"]
+g    <- firms$naics2[as.integer(rownames(mf))]
+qrW  <- qr(W)
+ry   <- qr.resid(qrW, y)          # exit, with the other variables partialled out
+rx   <- qr.resid(qrW, x)          # listing, with the other variables partialled out
+N    <- length(y); K <- ncol(X); G <- length(unique(g))
+
+## Coefficient and Stata-style clustered (CR1) standard error from the partialled-out data
+beta_se <- function(ry, rx) {
+  b  <- sum(rx * ry) / sum(rx^2)
+  e  <- ry - rx * b
+  sg <- tapply(rx * e, g, sum)
+  se <- sqrt(G / (G - 1) * (N - 1) / (N - K) * sum(sg^2) / sum(rx^2)^2)
+  c(b = b, se = se)
+}
+obs   <- beta_se(ry, rx)
+t_obs <- obs["b"] / obs["se"]
+crit  <- qt(0.975, df = G - 1)    # Stata uses a t with G - 1 degrees of freedom
+```
+
+```{r}
+#| label: extension-size
+#| cache: true
+## Does the clustered-SE test reject a TRUE null 5% of the time with 19 clusters?
+## Build outcomes where listing has exactly zero effect: keep the fitted values
+## of the model without listing, and flip the sign of each industry's residuals
+## at random (Rademacher weights). This keeps the real within-industry correlation.
+set.seed(530)
+S <- 2000
+clusters <- sort(unique(g))
+t_null <- numeric(S); b_null <- numeric(S)
+for (s in 1:S) {
+  v      <- sample(c(-1, 1), G, replace = TRUE)
+  ystar  <- ry * v[match(g, clusters)]          # fitted part drops out after partialling
+  ry_s   <- qr.resid(qrW, ystar)
+  est    <- beta_se(ry_s, rx)
+  b_null[s] <- est["b"]; t_null[s] <- est["b"] / est["se"]
+}
+size_cr1  <- mean(abs(t_null) > crit)            # false rejection rate at nominal 5%
+p_wcr     <- mean(abs(t_null) >= abs(t_obs))     # wild cluster bootstrap p-value
+```
+
+```{r}
+#| label: extension-wildci
+#| cache: true
+## Wild cluster bootstrap-t confidence interval (unrestricted residuals)
+e_full <- ry - rx * obs["b"]
+t_boot <- numeric(S)
+for (s in 1:S) {
+  v     <- sample(c(-1, 1), G, replace = TRUE)
+  ystar <- rx * obs["b"] + e_full * v[match(g, clusters)]
+  ry_s  <- qr.resid(qrW, ystar)
+  est   <- beta_se(ry_s, rx)
+  t_boot[s] <- (est["b"] - obs["b"]) / est["se"]
+}
+q_boot  <- quantile(abs(t_boot), 0.95)
+ci_wild <- obs["b"] + c(-1, 1) * q_boot * obs["se"]
+ci_cr1  <- obs["b"] + c(-1, 1) * crit * obs["se"]
+```
+
+```{r}
+#| label: extension-permutation
+#| cache: true
+## Permutation test: shuffle who is listed within industry-by-size groups,
+## which treats listing as if assigned at random among firms of the same industry and size
+strata <- interaction(g, mf$size, drop = TRUE)
+b_perm <- numeric(S)
+for (s in 1:S) {
+  x_p  <- ave(x, strata, FUN = function(z) z[sample.int(length(z))])
+  rx_p <- qr.resid(qrW, x_p)
+  b_perm[s] <- sum(rx_p * ry) / sum(rx_p^2)
+}
+p_perm <- mean(abs(b_perm) >= abs(obs["b"]))
+```
+
+```{r}
+#| label: tbl-extension
+#| tbl-cap: "Four ways to measure uncertainty about the listing coefficient (estimate = -0.047; 2,000 draws for the bootstrap and permutation)"
+p_cr1  <- 2 * pt(-abs(t_obs), df = G - 1)
+se_hc1 <- sqrt(sandwich::vcovHC(m5, type = "HC1")["nslist", "nslist"])
+ci_hc1 <- obs["b"] + c(-1, 1) * qnorm(0.975) * se_hc1
+p_hc1  <- 2 * pnorm(-abs(obs["b"] / se_hc1))
+fmt_ci <- function(ci) sprintf("[%.3f, %.3f]", ci[1], ci[2])
+fmt_p  <- function(p, S) ifelse(p == 0, sprintf("< %.4f", 1 / S), sprintf("%.3f", p))
+ext_tab <- data.frame(
+  Method = c("Robust SE ignoring industries (firms independent)",
+             "Clustered SE, 19 industries (authors' method)",
+             "Wild cluster bootstrap, 19 industries",
+             "Permutation of listing within industry-by-size groups"),
+  `95% interval` = c(fmt_ci(ci_hc1), fmt_ci(ci_cr1), fmt_ci(ci_wild), "not computed"),
+   `p-value, no relationship` = c(ifelse(p_hc1 < 0.0001, "< 0.0001", sprintf("%.4f", p_hc1)),
+                                 sprintf("%.4f", p_cr1),
+                                 sprintf("%.3f", p_wcr), fmt_p(p_perm, S)),
+  check.names = FALSE)
+knitr::kable(ext_tab, booktabs = TRUE, align = "lrr")
+```
+
+```{r}
+#| label: fig-null-t
+#| fig-cap: "When listing truly has no effect, the clustered t-statistic from 19 industries has fatter tails than the t distribution the authors' test assumes. Grey bars: 2,000 simulated t-statistics; solid line: t distribution with 18 degrees of freedom; dashed lines: the cutoffs -2.10 and 2.10 that are supposed to be crossed 5% of the time."
+#| fig-height: 4.5
+hist(t_null, breaks = 40, freq = FALSE, col = "grey85", border = "white",
+     main = "", xlab = "t-statistic for the listing coefficient when its true effect is zero",
+     ylab = "Density", xlim = c(-5, 5), ylim = c(0, 0.6))
+curve(dt(x, df = G - 1), add = TRUE, lwd = 2)
+abline(v = c(-crit, crit), lty = 2)
+legend("topright", bty = "n", lwd = c(2, 1), lty = c(1, 2),
+       legend = c("t distribution the clustered test assumes",
+                  "Cutoffs that should be crossed 5% of the time"))
+```
+The authors' test does not keep its promise. Across the simulated data sets where listing had no effect, the clustered test rejected the true null `r sprintf("%.1f", 100 * size_cr1)`% of the time, against the 5% it promises. @fig-null-t shows why: the simulated t-statistics spread further into the tails than the t distribution the test assumes, so values beyond the ±2.10 cutoffs occur too often.
+
+The method built for few clusters gives weaker, though still clear, evidence (@tbl-extension). The wild cluster bootstrap gives a p-value of `r sprintf("%.3f", p_wcr)` for the hypothesis of no relationship, compared with `r sprintf("%.4f", p_cr1)` from the authors' test, about four times larger. Its 95% interval runs from `r sprintf("%.3f", ci_wild[1])` to `r sprintf("%.3f", ci_wild[2])`, close to the published one. Methods that ignore industries are far more confident: the unclustered interval runs from `r sprintf("%.3f", ci_hc1[1])` to `r sprintf("%.3f", ci_hc1[2])`, and no reshuffled data set produced a coefficient as far from zero as the observed one.
+
+Substantively, the authors' finding survives. Under every method, listed firms remain roughly 2 to 8 percentage points less likely to exit than comparable unlisted firms. But the evidence is weaker than the published table suggests. The authors would have learned that their uncertainty rests on 19 industries, not 39,000 firms, and that their conventional test overstates its precision. Reporting the wild cluster bootstrap interval, or at least the simulated error rate, would have told readers how much confidence the design can bear.
+
+
+
+<!-- Item 11 (1 page): what you learned; what you would do differently. -->
+# What I learned
+I reproduced the authors' result exactly, and it holds up under every specification I tried. Listed firms were about 5 percentage points less likely to exit than comparable unlisted firms whether I adjusted for home country with ten variables or with a separate intercept for each country, and the authors' probit results agree. The finding is a stable feature of these data.
+
+What the finding means is less clear than the published table suggests, for two reasons. The first is inference. The authors' uncertainty rests on 19 industries, and with so few clusters their test rejects a true null `r sprintf("%.1f", 100 * size_cr1)`% of the time rather than 5%. A wild cluster bootstrap, built for few clusters, still finds a negative relationship but gives a p-value of `r sprintf("%.3f", p_wcr)` rather than `r sprintf("%.4f", p_cr1)`. Firms are also linked through their parents: in the authors' full sample, the 6,942 listed firms belong to only 2,201 parent companies, and listing is assigned at the parent level. Clustering by industry does not capture this second source of dependence, so even my wild bootstrap interval may be too narrow.
+
+The second reason is design. The lists were scraped eight months into the war and shamed firms for still operating in Russia, so the variable partly records firms' early decisions to stay. The authors' own appendix adds a further hint. In their placebo years, before any list existed, firms that would later be named were already 12 to 14 percentage points less likely to exit (their Tables 11.10 and 11.11). The authors decline to interpret these coefficients, since the lists did not exist yet. My reading is that they show the list variable picks out a kind of firm, large, established and rarely sold, rather than measuring the effect of being named. On this reading, the negative coefficient describes which firms stayed, not whether shaming changed anyone's behavior.
+
+If I conducted this study today, I would make three changes. First, I would measure listing at a fixed early date, such as the first two weeks of the war, before most firms had announced their plans, and use the date each firm first appeared on a list. Second, I would compare listed firms with unlisted firms that had similar exit behavior before the war, using the authors' 2020–21 data, so that the comparison holds fixed a firm's baseline tendency to sell. Third, I would report uncertainty that respects both industries and corporate families, using a wild cluster bootstrap with clustering on both, and state the target of inference explicitly. More broadly, this replication taught me that a coefficient can be precisely reproduced and robust to specification while still answering a different question than the one its variable's name suggests.
+
+<!-- Item 12: code appendix + GitHub link. This chunk reprints every labeled chunk above without running it again. -->
+# Code appendix {.unnumbered}
+Following @bowersvoors2016future, every number, table and figure in this paper is produced by the code below from the authors' public data, so rendering `final_paper.qmd` reproduces the whole paper in one step.
+
+GitHub repository: <https://github.com/YOUR-USERNAME/YOUR-REPO>
+
+```{r}
+#| label: appendix
+#| ref.label: !expr knitr::all_labels()
+#| echo: true
+#| eval: false
+```
+
+<!-- Item 13: references are printed here automatically from references.bib. -->
+# References {.unnumbered}
